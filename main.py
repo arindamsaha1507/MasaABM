@@ -1,63 +1,13 @@
-import logging
-from datetime import datetime
-
 from dataclasses import dataclass
 
 import mesa
 import numpy as np
 
 from mesa.discrete_space import CellAgent, OrthogonalMooreGrid
+from logging_config import get_logger
 
-
-# Create a fancy colored formatter
-class ColoredFormatter(logging.Formatter):
-    """Custom formatter with colors and emojis"""
-
-    COLORS = {
-        "DEBUG": "\033[36m",  # Cyan
-        "INFO": "\033[32m",  # Green
-        "WARNING": "\033[33m",  # Yellow
-        "ERROR": "\033[31m",  # Red
-        "CRITICAL": "\033[35m",  # Magenta
-    }
-    RESET = "\033[0m"
-
-    EMOJIS = {
-        "DEBUG": "🔍",
-        "INFO": "🎮",
-        "WARNING": "⚠️",
-        "ERROR": "❌",
-        "CRITICAL": "💥",
-    }
-
-    def format(self, record):
-        # Add color and emoji to level name
-        color = self.COLORS.get(record.levelname, "")
-        emoji = self.EMOJIS.get(record.levelname, "")
-
-        # Format timestamp
-        timestamp = datetime.now().strftime("%H:%M:%S.%f")[:-3]
-
-        # Create formatted message
-        formatted = f"{color}[{timestamp}] {emoji} {record.levelname}{self.RESET} | {record.getMessage()}"
-
-        return formatted
-
-
-# Configure fancy logging
-logger = logging.getLogger(__name__)
-logger.setLevel(logging.INFO)
-
-# Remove default handlers
-logger.handlers.clear()
-
-# Create console handler with fancy formatter
-console_handler = logging.StreamHandler()
-console_handler.setFormatter(ColoredFormatter())
-logger.addHandler(console_handler)
-
-# Prevent duplicate logs
-logger.propagate = False
+# Set up fancy logging
+logger = get_logger(__name__)
 
 
 @dataclass
