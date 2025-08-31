@@ -5,11 +5,8 @@ from dataclasses import dataclass
 
 import mesa
 import numpy as np
-import seaborn as sns
 
-
-from mesa.discrete_space import CellAgent, OrthogonalMooreGrid, grid
-from mesa.experimental.devs import ABMSimulator
+from mesa.discrete_space import CellAgent, OrthogonalMooreGrid
 
 
 # Create a fancy colored formatter
