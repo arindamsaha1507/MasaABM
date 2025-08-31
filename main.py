@@ -1,4 +1,5 @@
 import logging
+from datetime import datetime
 
 from dataclasses import dataclass
 
@@ -11,8 +12,55 @@ from mesa.discrete_space import CellAgent, OrthogonalMooreGrid, grid
 from mesa.experimental.devs import ABMSimulator
 
 
-logging.basicConfig(level=logging.INFO)
+# Create a fancy colored formatter
+class ColoredFormatter(logging.Formatter):
+    """Custom formatter with colors and emojis"""
+
+    COLORS = {
+        "DEBUG": "\033[36m",  # Cyan
+        "INFO": "\033[32m",  # Green
+        "WARNING": "\033[33m",  # Yellow
+        "ERROR": "\033[31m",  # Red
+        "CRITICAL": "\033[35m",  # Magenta
+    }
+    RESET = "\033[0m"
+
+    EMOJIS = {
+        "DEBUG": "🔍",
+        "INFO": "🎮",
+        "WARNING": "⚠️",
+        "ERROR": "❌",
+        "CRITICAL": "💥",
+    }
+
+    def format(self, record):
+        # Add color and emoji to level name
+        color = self.COLORS.get(record.levelname, "")
+        emoji = self.EMOJIS.get(record.levelname, "")
+
+        # Format timestamp
+        timestamp = datetime.now().strftime("%H:%M:%S.%f")[:-3]
+
+        # Create formatted message
+        formatted = f"{color}[{timestamp}] {emoji} {record.levelname}{self.RESET} | {record.getMessage()}"
+
+        return formatted
+
+
+# Configure fancy logging
 logger = logging.getLogger(__name__)
+logger.setLevel(logging.INFO)
+
+# Remove default handlers
+logger.handlers.clear()
+
+# Create console handler with fancy formatter
+console_handler = logging.StreamHandler()
+console_handler.setFormatter(ColoredFormatter())
+logger.addHandler(console_handler)
+
+# Prevent duplicate logs
+logger.propagate = False
 
 
 @dataclass
@@ -120,8 +168,12 @@ class Agent(CellAgent):
             other_agents = [agent for agent in neighborhood_agents if agent != self]
             if other_agents:
                 other_agent = self.model.random.choice(other_agents)
+                # Get position info for fancy logging
+                pos = self.cell.coordinate
+                other_pos = other_agent.cell.coordinate
+
                 logger.info(
-                    f"Agent {self.unique_id} is interacting with {other_agent.unique_id}."
+                    f"🤝 Agent #{self.unique_id} (at {pos}) meets Agent #{other_agent.unique_id} (at {other_pos}) - Let's play!"
                 )
 
     def step(self):
@@ -141,7 +193,11 @@ class Game(mesa.Model):
 
         self.agent_list = []
 
-        for _ in range(self.num_agents):
+        logger.info(
+            f"🚀 Initializing Rock-Paper-Scissors Battle Arena ({size}x{size} grid)"
+        )
+
+        for i in range(self.num_agents):
             # Choose a random cell
             cell = self.random.choice(self.grid.all_cells.cells)
             agent = Agent(
@@ -154,16 +210,33 @@ class Game(mesa.Model):
             # Add agent to the cell
             cell.add_agent(agent)
             self.agent_list.append(agent)
+            logger.info(
+                f"⭐ Agent #{agent.unique_id} spawned at {cell.coordinate} with 💪 energy: 100"
+            )
+
+        logger.info(f"🎮 Game ready! {self.num_agents} agents are ready to battle!")
 
     def step(self):
         """Advance the model by one step."""
+        step_num = getattr(self, "_step_count", 0) + 1
+        setattr(self, "_step_count", step_num)
+
+        logger.info(f"📈 === STEP {step_num} START ===")
+
         # Shuffle agents and execute their step method
         self.random.shuffle(self.agent_list)
         for agent in self.agent_list:
             agent.step()
 
+        logger.info(f"📉 === STEP {step_num} END ===")
 
-model = Game(num_agents=2, size=10, seed=42)
 
-for _ in range(20):
+logger.info("🎯 Starting Rock-Paper-Scissors Simulation!")
+model = Game(num_agents=200, size=10, seed=42)
+
+logger.info("🏁 Beginning simulation rounds...")
+for round_num in range(1, 21):
+    logger.info(f"🔄 Round {round_num}/20")
     model.step()
+
+logger.info("🎊 Simulation completed! Thanks for playing!")
