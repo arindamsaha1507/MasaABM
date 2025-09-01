@@ -179,7 +179,7 @@ class Game(mesa.Model):
 
 
 logger.info("🎯 Starting Rock-Paper-Scissors Simulation!")
-model = Game(num_agents=200, size=10, seed=42)
+model = Game(num_agents=20, size=10, seed=42)
 
 logger.info("🏁 Beginning simulation rounds...")
 for round_num in range(1, 21):

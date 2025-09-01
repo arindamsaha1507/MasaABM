@@ -3,6 +3,7 @@ Fancy logging configuration module for the Rock-Paper-Scissors ABM simulation.
 """
 
 import logging
+import inspect
 from datetime import datetime
 
 
@@ -47,8 +48,36 @@ class ColoredFormatter(logging.Formatter):
         # Get function name
         func_name = record.funcName
 
-        # Format message with color
-        formatted_message = f"{color_code}[{timestamp}] {emoji} {level_name} | {func_name} | {record.getMessage()}{self.RESET}"
+        # Calculate call stack depth for indentation
+        # We'll use the stack frames to determine depth
+        stack = inspect.stack()
+        # Filter out logging-related frames and get the actual call depth
+        relevant_frames = []
+        for frame in stack:
+            frame_name = frame.function
+            # Skip logging framework frames
+            if frame_name not in [
+                "format",
+                "emit",
+                "handle",
+                "callHandlers",
+                "log",
+                "info",
+                "debug",
+                "warning",
+                "error",
+                "critical",
+                "_log",
+            ]:
+                relevant_frames.append(frame)
+
+        # Calculate indentation based on relevant stack depth
+        # Subtract base frames (module level, main execution)
+        indent_level = max(0, len(relevant_frames) - 2)
+        indent = "  " * indent_level  # 2 spaces per level
+
+        # Format message with color and indentation
+        formatted_message = f"{indent} {color_code}[{timestamp}] {emoji} {level_name} | {func_name} | {record.getMessage()}{self.RESET}"
 
         return formatted_message
 
