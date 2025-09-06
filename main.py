@@ -1,271 +1,228 @@
-from dataclasses import dataclass
-from enum import Enum
-from typing import Optional
-import math
+"""
+Main module for comparing Mesa-based, Numpy-based, and JAX-based epidemic models.
+"""
 
-import mesa
-import numpy as np
-
-from mesa.discrete_space import CellAgent, OrthogonalMooreGrid
+import time
 from logging_config import get_logger
+
+# Import epidemic model implementations
+
+import jax
+import jax.numpy as jnp
+
+from epidemic_model import EpidemicModel, EpidemicParameters, HealthState
+from numpy_epidemic_model import NumpyEpidemicModel, NumpyEpidemicParameters
+from jax_epidemic_model import JaxEpidemicModel, JaxEpidemicParameters
 
 # Set up fancy logging
 logger = get_logger(__name__)
 
 
-class HealthState(Enum):
-    """Enumeration of possible health states in SIRS model."""
+def run_mesa_simulation():
+    """Run the Mesa-based epidemic simulation."""
+    logger.info("🎯 Starting Mesa-based SIRS Epidemic Simulation!")
 
-    SUSCEPTIBLE = "S"
-    INFECTED = "I"
-    RECOVERED = "R"
+    # Create epidemic parameters
+    epidemic_params = EpidemicParameters(
+        base_infection_prob=0.15,
+        max_infection_distance=2.5,
+        recovery_prob=0.08,
+        immunity_loss_prob=0.02,
+        initial_infected_fraction=0.1,
+    )
 
+    # Track timing
+    start_time = time.time()
 
-@dataclass
-class EpidemicParameters:
-    """Parameters for the SIRS epidemic model."""
+    model = EpidemicModel(
+        num_agents=10_000, size=1000, seed=42, epidemic_params=epidemic_params
+    )
 
-    # Infection parameters
-    base_infection_prob: float = 0.1  # Base probability of infection at distance 1
-    max_infection_distance: float = 3.0  # Maximum distance for infection
+    logger.info("🏁 Beginning Mesa simulation steps...")
+    for step_num in range(1, 21):  # Run for 20 steps for comparison
+        logger.info(f"🔄 Step {step_num}/20")
+        model.step()
 
-    # Recovery parameters
-    recovery_prob: float = 0.05  # Probability of recovering each step
+        # Check if epidemic has ended
+        state_counts = model.get_state_counts()
+        if state_counts[HealthState.INFECTED] == 0:
+            logger.info("🎊 Epidemic has ended - no infected agents remaining!")
+            break
 
-    # Immunity loss parameters
-    immunity_loss_prob: float = 0.01  # Probability of losing immunity (R -> S)
+    end_time = time.time()
+    execution_time = end_time - start_time
 
-    # Initial conditions
-    initial_infected_fraction: float = 0.05  # Fraction of agents initially infected
+    logger.info("🎊 Mesa simulation completed!")
 
+    # Final statistics
+    final_counts = model.get_state_counts()
+    logger.info(
+        f"📈 Mesa Final state: {final_counts[HealthState.SUSCEPTIBLE]} Susceptible, "
+        f"{final_counts[HealthState.INFECTED]} Infected, "
+        f"{final_counts[HealthState.RECOVERED]} Recovered"
+    )
+    logger.info(f"⏱️ Mesa execution time: {execution_time:.3f} seconds")
 
-@dataclass
-class AgentProperties:
-    """Properties of an agent in the SIRS epidemic model."""
-
-    health_state: HealthState
-    days_infected: int = 0  # Days since infection (for recovery tracking)
-    days_recovered: int = 0  # Days since recovery (for immunity loss tracking)
-
-
-class EpidemicAgent(CellAgent):
-    """Agent in the SIRS epidemic model."""
-
-    def __init__(self, model, cell, properties: AgentProperties):
-        super().__init__(model)
-        self.cell = cell
-        self.properties = properties
-
-    def move(self):
-        """Move the agent to a new cell."""
-        new_cell = self.cell.neighborhood.select_random_cell()
-        self.cell.remove_agent(self)
-        new_cell.add_agent(self)
-        self.cell = new_cell
-
-    def calculate_infection_probability(self, distance: float) -> float:
-        """Calculate infection probability based on distance."""
-        if distance > self.model.epidemic_params.max_infection_distance:
-            return 0.0
-
-        # Infection probability inversely proportional to distance
-        # Using 1/distance but capped and normalized
-        if distance < 1.0:
-            distance = 1.0  # Minimum distance to avoid division by zero
-
-        prob = self.model.epidemic_params.base_infection_prob / distance
-        return min(prob, 1.0)  # Cap at 100%
-
-    def attempt_infection(self):
-        """Attempt to infect nearby agents if this agent is infected."""
-        if self.properties.health_state != HealthState.INFECTED:
-            return
-
-        # Get all agents in the neighborhood (within max infection distance)
-        neighborhood_agents: list[EpidemicAgent] = list(self.cell.neighborhood.agents)
-
-        for other_agent in neighborhood_agents:
-            if (
-                other_agent != self
-                and other_agent.properties.health_state == HealthState.SUSCEPTIBLE
-            ):
-
-                # Calculate distance between agents
-                pos1 = np.array(self.cell.coordinate)
-                pos2 = np.array(other_agent.cell.coordinate)
-
-                # Handle torus wrapping for distance calculation
-                grid_size = self.model.grid.dimensions
-                diff = np.abs(pos1 - pos2)
-                diff = np.minimum(diff, np.array(grid_size) - diff)
-                distance = np.linalg.norm(diff)
-
-                # Calculate infection probability
-                infection_prob = self.calculate_infection_probability(distance)
-
-                if infection_prob > 0 and self.model.random.random() < infection_prob:
-                    # Infection occurs!
-                    other_agent.properties.health_state = HealthState.INFECTED
-                    other_agent.properties.days_infected = 0
-
-                    logger.info(
-                        f"🦠 Agent #{self.unique_id} (at {self.cell.coordinate}) "
-                        f"infected Agent #{other_agent.unique_id} (at {other_agent.cell.coordinate}) "
-                        f"- Distance: {distance:.2f}, Prob: {infection_prob:.3f}"
-                    )
-
-    def update_health_state(self):
-        """Update the agent's health state based on SIRS dynamics."""
-        if self.properties.health_state == HealthState.INFECTED:
-            self.properties.days_infected += 1
-
-            # Check for recovery
-            if self.model.random.random() < self.model.epidemic_params.recovery_prob:
-                self.properties.health_state = HealthState.RECOVERED
-                self.properties.days_recovered = 0
-
-                logger.info(
-                    f"💚 Agent #{self.unique_id} (at {self.cell.coordinate}) "
-                    f"recovered after {self.properties.days_infected} days"
-                )
-
-        elif self.properties.health_state == HealthState.RECOVERED:
-            self.properties.days_recovered += 1
-
-            # Check for immunity loss
-            if (
-                self.model.random.random()
-                < self.model.epidemic_params.immunity_loss_prob
-            ):
-                self.properties.health_state = HealthState.SUSCEPTIBLE
-
-                logger.info(
-                    f"🔄 Agent #{self.unique_id} (at {self.cell.coordinate}) "
-                    f"lost immunity after {self.properties.days_recovered} days"
-                )
-
-    def step(self):
-        """Execute one step of the agent."""
-        self.move()
-        self.attempt_infection()
-        self.update_health_state()
+    return final_counts, execution_time
 
 
-class EpidemicModel(mesa.Model):
-    """SIRS epidemic model."""
+def run_numpy_simulation():
+    """Run the Numpy-based epidemic simulation."""
+    logger.info("🧮 Starting Numpy-based SIRS Epidemic Simulation!")
 
-    def __init__(
-        self,
-        num_agents: int,
-        size: int,
-        seed: int,
-        epidemic_params: Optional[EpidemicParameters] = None,
+    # Create epidemic parameters (matching Mesa parameters)
+    numpy_params = NumpyEpidemicParameters(
+        base_infection_prob=0.15,
+        max_infection_distance=2.5,
+        recovery_prob=0.08,
+        immunity_loss_prob=0.02,
+        initial_infected_fraction=0.1,
+    )
+
+    # Track timing
+    start_time = time.time()
+
+    numpy_model = NumpyEpidemicModel(
+        num_agents=10_000, grid_size=1000, seed=42, epidemic_params=numpy_params
+    )
+
+    # Run simulation
+    history = numpy_model.run_simulation(num_steps=20)
+
+    end_time = time.time()
+    execution_time = end_time - start_time
+
+    final_counts = numpy_model.get_state_counts()
+    logger.info(f"⏱️ Numpy execution time: {execution_time:.3f} seconds")
+
+    return final_counts, execution_time, history
+
+
+def run_jax_simulation():
+    """Run the JAX-based epidemic simulation."""
+    logger.info("⚡ Starting JAX-based SIRS Epidemic Simulation!")
+
+    # Create epidemic parameters (matching Mesa parameters)
+    jax_params = JaxEpidemicParameters(
+        base_infection_prob=0.15,
+        max_infection_distance=2.5,
+        recovery_prob=0.08,
+        immunity_loss_prob=0.02,
+        initial_infected_fraction=0.1,
+    )
+
+    # Track timing
+    start_time = time.time()
+
+    jax_model = JaxEpidemicModel(
+        num_agents=10_000, grid_size=1000, seed=42, epidemic_params=jax_params
+    )
+
+    # Run simulation
+    history = jax_model.run_simulation(num_steps=20)
+
+    end_time = time.time()
+    execution_time = end_time - start_time
+
+    final_counts = jax_model.get_state_counts()
+    logger.info(f"⏱️ JAX execution time: {execution_time:.3f} seconds")
+
+    return final_counts, execution_time, history
+
+
+def compare_implementations():
+    """Compare Mesa, Numpy, and JAX implementations."""
+    logger.info("🔬 Comparing Mesa vs Numpy vs JAX Epidemic Model Implementations")
+    logger.info("=" * 70)
+
+    # Run Mesa simulation
+    mesa_final, mesa_time = run_mesa_simulation()
+
+    logger.info("=" * 70)
+
+    # Run Numpy simulation
+    numpy_final, numpy_time, numpy_history = run_numpy_simulation()
+
+    logger.info("=" * 70)
+
+    # Run JAX simulation
+    jax_final, jax_time, jax_history = run_jax_simulation()
+
+    logger.info("=" * 70)
+    logger.info("📊 PERFORMANCE COMPARISON")
+    logger.info("=" * 70)
+
+    # Performance comparison
+    numpy_speedup = mesa_time / numpy_time if numpy_time > 0 else float("inf")
+    jax_speedup = mesa_time / jax_time if jax_time > 0 else float("inf")
+    jax_vs_numpy = numpy_time / jax_time if jax_time > 0 else float("inf")
+
+    logger.info(f"⏱️ Mesa execution time:  {mesa_time:.4f} seconds")
+    logger.info(f"⏱️ Numpy execution time: {numpy_time:.4f} seconds")
+    logger.info(f"⏱️ JAX execution time:   {jax_time:.4f} seconds")
+    logger.info("")
+    logger.info(f"🚀 Numpy speedup (vs Mesa):  {numpy_speedup:.2f}x")
+    logger.info(f"⚡ JAX speedup (vs Mesa):    {jax_speedup:.2f}x")
+    logger.info(f"🔥 JAX speedup (vs Numpy):  {jax_vs_numpy:.2f}x")
+
+    logger.info("")
+    logger.info("📈 FINAL POPULATION STATES")
+    logger.info("=" * 35)
+    logger.info(
+        f"Mesa  - S: {mesa_final[HealthState.SUSCEPTIBLE]}, I: {mesa_final[HealthState.INFECTED]}, R: {mesa_final[HealthState.RECOVERED]}"
+    )
+    logger.info(
+        f"Numpy - S: {numpy_final['S']}, I: {numpy_final['I']}, R: {numpy_final['R']}"
+    )
+    logger.info(
+        f"JAX   - S: {jax_final['S']}, I: {jax_final['I']}, R: {jax_final['R']}"
+    )
+
+    logger.info("=" * 70)
+
+    logger.info("Used Jax devices: ")
+    logger.info(jax.devices())
+
+    # Verify GPU usage
+    if any(
+        "gpu" in str(device).lower() or "cuda" in str(device).lower()
+        for device in jax.devices()
     ):
-        super().__init__(seed=seed)
-        self.num_agents = num_agents
-        self.grid = OrthogonalMooreGrid((size, size), torus=True, random=self.random)
-        self.epidemic_params = epidemic_params or EpidemicParameters()
+        logger.info("✅ JAX is using GPU/CUDA devices!")
+        # Test GPU computation
+        test_gpu_computation()
+    else:
+        logger.info("⚠️ JAX is using CPU only")
 
-        self.agent_list: list[EpidemicAgent] = []
 
-        logger.info(f"🦠 Initializing SIRS Epidemic Model ({size}x{size} grid)")
+def test_gpu_computation():
+    """Test GPU computation with a simple operation."""
+    logger.info("🧪 Testing GPU computation...")
 
-        # Calculate number of initially infected agents
-        num_initially_infected = max(
-            1, int(self.num_agents * self.epidemic_params.initial_infected_fraction)
-        )
+    try:
+        # Create test arrays
+        key = jax.random.PRNGKey(42)
+        x = jax.random.normal(key, (1000, 1000))
 
-        for i in range(self.num_agents):
-            # Choose a random cell
-            cell = self.random.choice(self.grid.all_cells.cells)
+        # Place on GPU if available
+        if jax.devices("gpu"):
+            x = jax.device_put(x, jax.devices("gpu")[0])
+            logger.info(f"📍 Test array placed on: {x.device}")
 
-            # Determine initial health state
-            if i < num_initially_infected:
-                initial_state = HealthState.INFECTED
-                state_emoji = "🦠"
-                state_name = "INFECTED"
-            else:
-                initial_state = HealthState.SUSCEPTIBLE
-                state_emoji = "😷"
-                state_name = "SUSCEPTIBLE"
-
-            agent = EpidemicAgent(
-                self, cell, AgentProperties(health_state=initial_state)
-            )
-
-            # Add agent to the cell
-            cell.add_agent(agent)
-            self.agent_list.append(agent)
-
-            logger.info(
-                f"⭐ Agent #{agent.unique_id} spawned at {cell.coordinate} - {state_emoji} {state_name}"
-            )
+        # Perform computation
+        start_time = time.time()
+        result = jnp.dot(x, x.T)
+        result.block_until_ready()  # Wait for GPU computation to complete
+        end_time = time.time()
 
         logger.info(
-            f"🎮 Epidemic model ready! {self.num_agents} agents ({num_initially_infected} initially infected)"
+            f"🔥 GPU test computation completed in {end_time - start_time:.4f} seconds"
         )
+        logger.info(f"📊 Result shape: {result.shape}, device: {result.device}")
 
-    def get_state_counts(self) -> dict:
-        """Get counts of agents in each health state."""
-        counts = {state: 0 for state in HealthState}
-
-        for agent in self.agent_list:
-            counts[agent.properties.health_state] += 1
-
-        return counts
-
-    def step(self):
-        """Advance the model by one step."""
-        step_num = getattr(self, "_step_count", 0) + 1
-        setattr(self, "_step_count", step_num)
-
-        logger.info(f"📈 === STEP {step_num} START ===")
-
-        # Get state counts before step
-        state_counts = self.get_state_counts()
-        logger.info(
-            f"📊 Population: {state_counts[HealthState.SUSCEPTIBLE]}S, "
-            f"{state_counts[HealthState.INFECTED]}I, "
-            f"{state_counts[HealthState.RECOVERED]}R"
-        )
-
-        # Shuffle agents and execute their step method
-        self.random.shuffle(self.agent_list)
-        for agent in self.agent_list:
-            agent.step()
-
-        logger.info(f"📉 === STEP {step_num} END ===")
+    except Exception as e:
+        logger.error(f"❌ GPU test failed: {e}")
 
 
-# Create epidemic parameters
-epidemic_params = EpidemicParameters(
-    base_infection_prob=0.15,
-    max_infection_distance=2.5,
-    recovery_prob=0.08,
-    immunity_loss_prob=0.02,
-    initial_infected_fraction=0.1,
-)
-
-logger.info("🎯 Starting SIRS Epidemic Simulation!")
-model = EpidemicModel(num_agents=100, size=10, seed=42, epidemic_params=epidemic_params)
-
-logger.info("🏁 Beginning simulation steps...")
-for step_num in range(1, 51):  # Run for 50 steps
-    logger.info(f"🔄 Step {step_num}/50")
-    model.step()
-
-    # Check if epidemic has ended
-    state_counts = model.get_state_counts()
-    if state_counts[HealthState.INFECTED] == 0:
-        logger.info("🎊 Epidemic has ended - no infected agents remaining!")
-        break
-
-logger.info("🎊 Simulation completed!")
-
-# Final statistics
-final_counts = model.get_state_counts()
-logger.info(
-    f"📈 Final state: {final_counts[HealthState.SUSCEPTIBLE]} Susceptible, "
-    f"{final_counts[HealthState.INFECTED]} Infected, "
-    f"{final_counts[HealthState.RECOVERED]} Recovered"
-)
+if __name__ == "__main__":
+    compare_implementations()
