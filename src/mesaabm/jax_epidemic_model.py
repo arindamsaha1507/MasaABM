@@ -326,16 +326,18 @@ class JaxEpidemicModel:
         self.positions = self.move_agents_jit(move_key, self.positions, self.grid_size)
 
         # Process infections
-        self.health_states, self.days_infected, num_new_infections = (
-            self.process_infections_jit(
-                infect_key,
-                self.positions,
-                self.health_states,
-                self.days_infected,
-                self.grid_size,
-                self.epidemic_params.base_infection_prob,
-                self.epidemic_params.max_infection_distance,
-            )
+        (
+            self.health_states,
+            self.days_infected,
+            num_new_infections,
+        ) = self.process_infections_jit(
+            infect_key,
+            self.positions,
+            self.health_states,
+            self.days_infected,
+            self.grid_size,
+            self.epidemic_params.base_infection_prob,
+            self.epidemic_params.max_infection_distance,
         )
 
         # Log infections
@@ -343,14 +345,17 @@ class JaxEpidemicModel:
             logger.info(f"🦠 {num_new_infections} new infections occurred")
 
         # Process recoveries
-        self.health_states, self.days_infected, self.days_recovered, num_recoveries = (
-            self.process_recoveries_jit(
-                recover_key,
-                self.health_states,
-                self.days_infected,
-                self.days_recovered,
-                self.epidemic_params.recovery_prob,
-            )
+        (
+            self.health_states,
+            self.days_infected,
+            self.days_recovered,
+            num_recoveries,
+        ) = self.process_recoveries_jit(
+            recover_key,
+            self.health_states,
+            self.days_infected,
+            self.days_recovered,
+            self.epidemic_params.recovery_prob,
         )
 
         # Log recoveries
@@ -358,13 +363,15 @@ class JaxEpidemicModel:
             logger.info(f"💚 {num_recoveries} agents recovered")
 
         # Process immunity loss
-        self.health_states, self.days_recovered, num_immunity_losses = (
-            self.process_immunity_loss_jit(
-                immunity_key,
-                self.health_states,
-                self.days_recovered,
-                self.epidemic_params.immunity_loss_prob,
-            )
+        (
+            self.health_states,
+            self.days_recovered,
+            num_immunity_losses,
+        ) = self.process_immunity_loss_jit(
+            immunity_key,
+            self.health_states,
+            self.days_recovered,
+            self.epidemic_params.immunity_loss_prob,
         )
 
         # Log immunity losses
