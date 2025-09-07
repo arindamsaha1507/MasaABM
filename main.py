@@ -9,6 +9,7 @@ from mesaabm.logging_config import get_logger
 
 import jax
 import jax.numpy as jnp
+import yaml
 
 from mesaabm.epidemic_model import EpidemicModel, EpidemicParameters, HealthState
 from mesaabm.numpy_epidemic_model import NumpyEpidemicModel, NumpyEpidemicParameters
@@ -18,29 +19,46 @@ from mesaabm.jax_epidemic_model import JaxEpidemicModel, JaxEpidemicParameters
 logger = get_logger(__name__)
 
 
+CONFIG_FILE = "config.yaml"
+
+with open(CONFIG_FILE, "r") as f:
+    config = yaml.safe_load(f)
+
+
 def run_mesa_simulation():
     """Run the Mesa-based epidemic simulation."""
     logger.info("🎯 Starting Mesa-based SIRS Epidemic Simulation!")
 
     # Create epidemic parameters
     epidemic_params = EpidemicParameters(
-        base_infection_prob=0.15,
-        max_infection_distance=2.5,
-        recovery_prob=0.08,
-        immunity_loss_prob=0.02,
-        initial_infected_fraction=0.1,
+        base_infection_prob=config["parameters"]["epidemic_params"][
+            "base_infection_prob"
+        ],
+        max_infection_distance=config["parameters"]["epidemic_params"][
+            "max_infection_distance"
+        ],
+        recovery_prob=config["parameters"]["epidemic_params"]["recovery_prob"],
+        immunity_loss_prob=config["parameters"]["epidemic_params"][
+            "immunity_loss_prob"
+        ],
+        initial_infected_fraction=config["parameters"]["epidemic_params"][
+            "initial_infected_fraction"
+        ],
     )
 
     # Track timing
     start_time = time.time()
 
     model = EpidemicModel(
-        num_agents=10_000, size=1000, seed=42, epidemic_params=epidemic_params
+        num_agents=config["parameters"]["num_agents"],
+        size=config["parameters"]["grid_size"],
+        seed=config["parameters"]["seed"],
+        epidemic_params=epidemic_params,
     )
 
     logger.info("🏁 Beginning Mesa simulation steps...")
-    for step_num in range(1, 21):  # Run for 20 steps for comparison
-        logger.info(f"🔄 Step {step_num}/20")
+    for step_num in range(1, config["parameters"]["timesteps"] + 1):
+        logger.info(f"🔄 Step {step_num}/{config['parameters']['timesteps']}")
         model.step()
 
         # Check if epidemic has ended
@@ -72,22 +90,33 @@ def run_numpy_simulation():
 
     # Create epidemic parameters (matching Mesa parameters)
     numpy_params = NumpyEpidemicParameters(
-        base_infection_prob=0.15,
-        max_infection_distance=2.5,
-        recovery_prob=0.08,
-        immunity_loss_prob=0.02,
-        initial_infected_fraction=0.1,
+        base_infection_prob=config["parameters"]["epidemic_params"][
+            "base_infection_prob"
+        ],
+        max_infection_distance=config["parameters"]["epidemic_params"][
+            "max_infection_distance"
+        ],
+        recovery_prob=config["parameters"]["epidemic_params"]["recovery_prob"],
+        immunity_loss_prob=config["parameters"]["epidemic_params"][
+            "immunity_loss_prob"
+        ],
+        initial_infected_fraction=config["parameters"]["epidemic_params"][
+            "initial_infected_fraction"
+        ],
     )
 
     # Track timing
     start_time = time.time()
 
     numpy_model = NumpyEpidemicModel(
-        num_agents=10_000, grid_size=1000, seed=42, epidemic_params=numpy_params
+        num_agents=config["parameters"]["num_agents"],
+        grid_size=config["parameters"]["grid_size"],
+        seed=config["parameters"]["seed"],
+        epidemic_params=numpy_params,
     )
 
     # Run simulation
-    history = numpy_model.run_simulation(num_steps=20)
+    history = numpy_model.run_simulation(num_steps=config["parameters"]["timesteps"])
 
     end_time = time.time()
     execution_time = end_time - start_time
@@ -104,22 +133,33 @@ def run_jax_simulation():
 
     # Create epidemic parameters (matching Mesa parameters)
     jax_params = JaxEpidemicParameters(
-        base_infection_prob=0.15,
-        max_infection_distance=2.5,
-        recovery_prob=0.08,
-        immunity_loss_prob=0.02,
-        initial_infected_fraction=0.1,
+        base_infection_prob=config["parameters"]["epidemic_params"][
+            "base_infection_prob"
+        ],
+        max_infection_distance=config["parameters"]["epidemic_params"][
+            "max_infection_distance"
+        ],
+        recovery_prob=config["parameters"]["epidemic_params"]["recovery_prob"],
+        immunity_loss_prob=config["parameters"]["epidemic_params"][
+            "immunity_loss_prob"
+        ],
+        initial_infected_fraction=config["parameters"]["epidemic_params"][
+            "initial_infected_fraction"
+        ],
     )
 
     # Track timing
     start_time = time.time()
 
     jax_model = JaxEpidemicModel(
-        num_agents=10_000, grid_size=1000, seed=42, epidemic_params=jax_params
+        num_agents=config["parameters"]["num_agents"],
+        grid_size=config["parameters"]["grid_size"],
+        seed=config["parameters"]["seed"],
+        epidemic_params=jax_params,
     )
 
     # Run simulation
-    history = jax_model.run_simulation(num_steps=20)
+    history = jax_model.run_simulation(num_steps=config["parameters"]["timesteps"])
 
     end_time = time.time()
     execution_time = end_time - start_time
