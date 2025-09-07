@@ -3,16 +3,16 @@ Main module for comparing Mesa-based, Numpy-based, and JAX-based epidemic models
 """
 
 import time
-from logging_config import get_logger
+from mesaabm.logging_config import get_logger
 
 # Import epidemic model implementations
 
 import jax
 import jax.numpy as jnp
 
-from epidemic_model import EpidemicModel, EpidemicParameters, HealthState
-from numpy_epidemic_model import NumpyEpidemicModel, NumpyEpidemicParameters
-from jax_epidemic_model import JaxEpidemicModel, JaxEpidemicParameters
+from mesaabm.epidemic_model import EpidemicModel, EpidemicParameters, HealthState
+from mesaabm.numpy_epidemic_model import NumpyEpidemicModel, NumpyEpidemicParameters
+from mesaabm.jax_epidemic_model import JaxEpidemicModel, JaxEpidemicParameters
 
 # Set up fancy logging
 logger = get_logger(__name__)

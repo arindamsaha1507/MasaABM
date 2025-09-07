@@ -9,7 +9,7 @@ import jax
 import jax.numpy as jnp
 from jax import random, jit, vmap, device_put
 from functools import partial
-from logging_config import get_logger
+from .logging_config import get_logger
 
 # Configure JAX for GPU usage
 import os

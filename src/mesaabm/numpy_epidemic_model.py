@@ -5,7 +5,7 @@ Numpy-based SIRS Epidemic Model for performance comparison.
 from dataclasses import dataclass
 from typing import Tuple, Dict
 import numpy as np
-from logging_config import get_logger
+from .logging_config import get_logger
 
 # Set up fancy logging
 logger = get_logger(__name__)

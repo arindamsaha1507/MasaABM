@@ -11,7 +11,8 @@ import mesa
 import numpy as np
 
 from mesa.discrete_space import CellAgent, OrthogonalMooreGrid
-from logging_config import get_logger
+
+from .logging_config import get_logger
 
 # Set up fancy logging
 logger = get_logger(__name__)
