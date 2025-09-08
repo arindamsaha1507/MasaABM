@@ -5,7 +5,6 @@ SIRS Epidemic Model using Mesa Agent-Based Modeling Framework.
 from dataclasses import dataclass
 from enum import Enum
 from typing import Optional
-import math
 
 import mesa
 import numpy as np

@@ -3,7 +3,7 @@ Numpy-based SIRS Epidemic Model for performance comparison.
 """
 
 from dataclasses import dataclass
-from typing import Tuple, Dict
+from typing import Dict
 import numpy as np
 from .logging_config import get_logger
 

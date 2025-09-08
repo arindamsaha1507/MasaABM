@@ -3,12 +3,11 @@ JAX-based SIRS Epidemic Model for high-performance computation with JIT compilat
 """
 
 from dataclasses import dataclass
-from typing import Tuple, Dict
+from typing import Dict
 import numpy as np
 import jax
 import jax.numpy as jnp
-from jax import random, jit, vmap, device_put
-from functools import partial
+from jax import random, jit, device_put
 from .logging_config import get_logger
 
 # Configure JAX for GPU usage
@@ -34,7 +33,7 @@ else:
 try:
     gpu_device = jax.devices("gpu")[0]
     logger.info(f"🎯 Using GPU device: {gpu_device}")
-except:
+except IndexError:
     logger.info("⚠️ No GPU available, using CPU")
 
 
@@ -75,7 +74,7 @@ class JaxEpidemicModel:
         try:
             self.device = jax.devices("gpu")[0]
             logger.info(f"🎯 Model will use GPU device: {self.device}")
-        except:
+        except IndexError:
             self.device = jax.devices("cpu")[0]
             logger.info(f"💻 Model will use CPU device: {self.device}")
 
